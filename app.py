@@ -31,7 +31,8 @@ def parse(t):
     if '换日期' in t and '不换日期' not in t:p['alt']='可以'
     if '协和' in t:p['h']=HOSP[-1]
     if '心血管' in t:p['d']=DEPT[0]
-    if re.search('不要换|不换日期|不接受其他日期',t):p['alt']='不换日期'
+    if re.search('不(?:可以|能|想|要|愿意|允许|方便)?换(?:个)?日(?:期|子)|不要换|不接受其他日期|不能改期',t):
+        p['alt']='不换日期'
     # 各项偏好独立解析，避免把“不需要陪同”理解为需要。
     neg = r'(?:不(?:用|要|需要|想|必)?|别|无需|取消)'
     if '提醒' in t:
@@ -40,11 +41,22 @@ def parse(t):
     if '陪' in t:
         alone = re.search(neg + r'(?:让|请|家人|家属|女儿|儿子|人|来)*陪', t)
         p['care'] = '不用陪同' if alone else '需要陪同'
-    if re.search(neg + r'(?:再|帮我|帮忙|去)*(?:通知|告诉|发消息|联系)', t):
-        p['to'] = '不通知'
-    elif p.get('to') and not (t.strip() in ['女儿','儿子'] or re.search('通知|告诉|发消息|联系', t)):
-        # 提到陪同者并不表示同意给其发消息。
-        del p['to']
+    # 陪同者和接收者分别取值。未指定或有多个对象时清空旧选择。
+    p.pop('to',None)
+    if t.strip() in ['女儿','儿子']:
+        p['to']=t.strip()
+    for clause in re.split(r'[，,。！；;]|但是|但|然后|改为',t):
+        action=re.search(r'通知|告诉|发消息|联系',clause)
+        if not action:
+            continue
+        before=clause[:action.start()]
+        if re.search(neg + r'(?:再|帮我|帮忙|去|给|向|和|让|我|的|女儿|儿子|家人|家属)*$',before):
+            p['to']='不通知'
+            continue
+        after=clause[action.end():]
+        target=before.split('给')[-1] if action[0]=='发消息' else after
+        people=set(re.findall('女儿|儿子',target))
+        p['to']=people.pop() if len(people)==1 else ''
     if '医院' in t and 'h' not in p:
         p['h'] = ''
     for i,w in enumerate(['今天','明天','后天']):

@@ -59,6 +59,17 @@ test(1,'不用家人陪同，核对陪同选项','不用陪同',draft['care'])
 test(9,'只提到女儿陪同，检查是否预选通知对象',False,'to' in app.parse('我女儿来陪我')['fields'])
 test(2,'已有医院后要求换到未知医院，重新询问','h',preview(**app.parse('换到其他医院')['fields'])['ask'])
 test(9,'单独关闭陪同，保留明确通知','女儿',app.parse('不需要家人陪同，但请通知女儿')['fields']['to'])
+def parsed_plan(text):
+    return p | app.parse(text)['fields']
+quiet=save(parsed_plan('不需要给女儿发消息'))
+test(9,'不需要给女儿发消息，保存后查收件箱',0,len(rows()[0]['msg']))
+app.run(dict(op='cancel',p=quiet,confirm=True))
+son=save(parsed_plan('不要女儿陪同，通知儿子'))
+test(9,'不要女儿陪同，通知儿子，读取已存消息','儿子/不用陪同',rows()[0]['msg'][:2]+'/'+rows()[0]['care'])
+app.run(dict(op='cancel',p=son,confirm=True))
+fixed=app.parse('明天去江城医院，不可以换日期')['fields']
+fixed['day']=str(day+timedelta(days=6))
+test(3,'不可以换日期，模拟周日无号，检查备选数',0,len(preview(**fixed)['choices']))
 ms=[]
 for i in range(10):
     t=perf_counter();preview(time='');ms.append(round((perf_counter()-t)*1000,3))
