@@ -34,7 +34,7 @@ async function talk(text){
  choose(r.fields)}
 function choose(fields){
  historyList.push({...p})
- if(fields.h||fields.d||fields.day)delete p.time
+ if('h' in fields||'d' in fields||'day' in fields)delete p.time
  Object.assign(p,fields);step()}
 function back(){if(mode==='cancel')return list(0)
  if(mode==='edit')return plan?step():list(0)
@@ -64,4 +64,3 @@ function list(i){
  show('<h1>'+['我的预约','我的提醒','家属收件箱'][i]+'</h1>'+(rows.map(r=>'<article>'+(i===2?r.to+' 收件箱<br>'+r.msg:i?r.day+' · '+r.h+'<p>复诊提醒 '+r.alerts[0]+'　出发提醒 '+r.alerts[1]+'</p>':card(r)+'<nav><button onclick="edit('+r.id+')">修改预约</button><button onclick="cancelVisit('+r.id+')">取消预约</button></nav>')+'</article>').join('')||'<article>当前没有记录。</article>'),'list')}
 home()
 </script></html>
-

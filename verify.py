@@ -51,6 +51,14 @@ test(3,'确认改为16:00，读取版本号',2,r2['rev'])
 test(10,'用旧版本申请取消',True,'error' in app.run(dict(op='cancel',p=r,confirm=True)))
 test(10,'未确认取消',False,('error' not in app.run(dict(op='cancel',p=r2))))
 test(3,'确认取消后读取提醒',[],app.run(dict(op='cancel',p=r2,confirm=True))['alerts'])
+denied=app.parse('不用家人陪同，不要告诉女儿，不需要出发提醒')['fields']
+draft=preview(**denied)['plan']
+test(9,'明确不要告诉女儿，检查消息长度',0,len(draft['msg']))
+test(8,'不需要出发提醒，检查提醒条数',0,len(draft['alerts']))
+test(1,'不用家人陪同，核对陪同选项','不用陪同',draft['care'])
+test(9,'只提到女儿陪同，检查是否预选通知对象',False,'to' in app.parse('我女儿来陪我')['fields'])
+test(2,'已有医院后要求换到未知医院，重新询问','h',preview(**app.parse('换到其他医院')['fields'])['ask'])
+test(9,'单独关闭陪同，保留明确通知','女儿',app.parse('不需要家人陪同，但请通知女儿')['fields']['to'])
 ms=[]
 for i in range(10):
     t=perf_counter();preview(time='');ms.append(round((perf_counter()-t)*1000,3))
@@ -62,4 +70,3 @@ test(4,'新连接读取已取消记录',True,rows()[0]['cancel'],True)
 test(5,'缺少全部信息时只返回一个问题',1,app.run(dict(op='preview',p={}))['q'].count('？'),True)
 tmp.cleanup()
 assert all(x[-1]=='通过' for x in cases)
-

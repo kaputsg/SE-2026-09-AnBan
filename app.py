@@ -32,9 +32,21 @@ def parse(t):
     if '协和' in t:p['h']=HOSP[-1]
     if '心血管' in t:p['d']=DEPT[0]
     if re.search('不要换|不换日期|不接受其他日期',t):p['alt']='不换日期'
-    if '提醒' in t:p['alarm']=OPTIONS['alarm'][int(bool(re.search('不[用要需]*提醒',t)))]
-    if '陪' in t:p['care']=OPTIONS['care'][int(bool(re.search('不[用要需]*陪',t)))]
-    if re.search('不.*?通知',t) and re.search('不[用要需]*通知',t):p['to']='不通知'
+    # 各项偏好独立解析，避免把“不需要陪同”理解为需要。
+    neg = r'(?:不(?:用|要|需要|想|必)?|别|无需|取消)'
+    if '提醒' in t:
+        off = re.search(neg + r'(?:再|给我|设置|出发|复诊|日程|的)*提醒', t)
+        p['alarm'] = '不用提醒' if off else '需要提醒'
+    if '陪' in t:
+        alone = re.search(neg + r'(?:让|请|家人|家属|女儿|儿子|人|来)*陪', t)
+        p['care'] = '不用陪同' if alone else '需要陪同'
+    if re.search(neg + r'(?:再|帮我|帮忙|去)*(?:通知|告诉|发消息|联系)', t):
+        p['to'] = '不通知'
+    elif p.get('to') and not (t.strip() in ['女儿','儿子'] or re.search('通知|告诉|发消息|联系', t)):
+        # 提到陪同者并不表示同意给其发消息。
+        del p['to']
+    if '医院' in t and 'h' not in p:
+        p['h'] = ''
     for i,w in enumerate(['今天','明天','后天']):
         if w in t:p['day']=str(today()+timedelta(days=i))
     m=re.search(r'(下|本|这)?(?:周|星期)([一二三四五六日天])',t)
@@ -125,5 +137,3 @@ if __name__=='__main__':
     print("http://127.0.0.1:8765")
     if not os.getenv("ANBAN_DB"):webbrowser.open('http://127.0.0.1:8765')
     server.serve_forever()
-
-
