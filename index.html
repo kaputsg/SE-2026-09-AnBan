@@ -1,0 +1,66 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>安伴 · 复诊助手</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f2;color:#173d39;font:20px/1.6 "Microsoft YaHei",sans-serif}main{max-width:840px;margin:auto;padding:20px}header,nav,form,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:22px}b{font-size:26px}small{font-size:17px;color:#46635e}
+article{background:white;padding:clamp(18px,4vw,36px);border:1px solid #d3e2db;border-radius:24px;margin:16px 0;box-shadow:0 6px 20px #12383208}
+h1{font-size:clamp(28px,5vw,38px);line-height:1.36;margin:12px 0 20px}p{margin:12px 0}
+button,input,select{color:inherit;font:inherit;border:1px solid #8ab3a9;background:white;border-radius:14px;padding:10px 16px;min-height:52px;max-width:100%}button{cursor:pointer;font-weight:bold}button:hover{background:#daeee6}button:focus-visible,input:focus-visible{outline:4px solid #d58d22}
+.primary,button.primary:hover{background:#006657;color:white;border-color:#006657}.hero{background:#daeee6;border:none;position:relative;overflow:hidden}.hero:after{content:"✚";font-size:170px;position:absolute;right:4%;top:-52px;color:#00786316;pointer-events:none}
+input{flex:1;min-width:145px}form{margin:22px 0 0}footer{margin:18px 0}label{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid #dce6e2;padding:7px 0}strong{color:#006657}aside{background:#fff0cc;padding:14px;border-radius:12px;margin:12px 0}summary{cursor:pointer;padding:12px 0}.danger{color:#a32420}#status{color:#9d3016}
+</style><main><header><b>✚ 安伴复诊</b><small>第九组 · 全程模拟办理</small></header>
+<div id="status" role="alert"></div><section id="view" aria-live="polite"></section>
+<footer><button onclick="back()">返回</button><button onclick="home()">取消办理</button><button onclick="help.showModal()">人工帮助</button></footer>
+<small>仅供课程演示，信息只保存在本机。请勿填写真实个人信息。</small>
+<dialog id="help"><h2>需要帮忙？</h2><p>请让家人协助操作，或前往医院服务台。演示版未接通真人客服。</p><button onclick="help.close()">继续办理</button></dialog></main>
+<script>
+let cfg,p={},plan,historyList=[],mode='home',last,locked=false
+const v=document.querySelector('#view'),err=document.querySelector('#status')
+const names={h:'医院',d:'科室',day:'日期',alt:'接受其他日期',time:'就诊时间',care:'陪同',ride:'出行',alarm:'日程提醒',to:'通知家属'}
+function show(s,m){mode=m;v.innerHTML=s;scrollTo(0,0)}
+async function api(op,data={}){
+ err.textContent=''
+ try{let r=await(await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data})})).json()
+ if(r.error){err.textContent=r.error;scrollTo(0,0);return null}return r}
+ catch{err.textContent='连接失败，请检查程序是否开启并重试。';return null}}
+const form='<form onsubmit="event.preventDefault();talk(this.elements[0].value)"><input maxlength="120" required aria-label="复诊需求" placeholder="例如，明天去安和医院复诊"><button class="primary">发送</button></form>'
+async function home(){
+ cfg=await api('home');if(!cfg)return
+ p={};last=null;plan=null;historyList=[]
+ show('<article class="hero"><strong>您好，今天想办什么？</strong><h1>一步步，安排好复诊</h1><p>直接告诉我想去的医院、科室或日期。</p>'+form+'<p>也可以点下面的按钮，跟着提示选。</p><button class="primary" onclick="step()">开始复诊安排 →</button></article><nav><button onclick="list(0)">我的预约</button><button onclick="list(1)">我的提醒</button><button onclick="list(2)">家属收件箱</button></nav><details><summary>演示设置</summary><button onclick="step(true)">模拟一次查询失败</button></details>','home')}
+async function talk(text){
+ if(/^(取消|不办了|取消办理|算了)$/.test(text))return home()
+ let r=await api('parse',{text});if(!r)return
+ if(r.stop){p={};historyList=[];plan=null;return show('<article><h1>'+r.stop+'</h1><button onclick="home()">回首页</button></article>','stop')}
+ if(text==='是'||text==='否'){let k=last;if(['alt','alarm','care'].includes(k))return choose({[k]:cfg.options[k][Number(text==='否')]})}if(!r.visit){err.textContent='暂时没听懂，请按下方选项填写。';return}
+ choose(r.fields)}
+function choose(fields){
+ historyList.push({...p})
+ if('h' in fields||'d' in fields||'day' in fields)delete p.time
+ Object.assign(p,fields);step()}
+function back(){if(mode==='cancel')return list(0)
+ if(mode==='edit')return plan?step():list(0)
+ if(['ask','plan'].includes(mode)&&historyList.length){p=historyList.pop();return step()}home()}
+async function step(fail=false){
+ plan=null
+ let r=await api('preview',{p,fail})
+ if(!r){show('<article>本次没有提交。<p><button onclick="step()">重试</button></p></article>','ask');return}
+ if(r.plan){last=null;plan=r.plan;return show('<article><strong>还没有提交 · 请核对</strong><h1>'+(p.id?'修改复诊安排':'确认复诊计划')+'</h1>'+card(plan,true)+'<aside>确认后将'+(p.id?'替换原预约、提醒和模拟消息':'提交模拟预约')+'，按上方选择创建提醒和发送消息。</aside><nav><button class="primary" onclick="save()">确认并办理</button><button onclick="edit()">修改计划</button></nav>'+form+'</article>','plan')}
+ last=r.ask;let k=r.ask,arr=r.choices||cfg.options[k]||[]
+ let opts=arr.map(x=>'<button onclick="choose({'+k+':\''+x+'\'})">'+x+'</button>').join('')
+ show('<article><strong>'+Object.keys(names).filter(i=>p[i]).map(i=>p[i]).join(' · ')+'</strong><h1>'+r.q+'</h1><nav>'+opts+'</nav>'+(k==='day'?'<form onsubmit="event.preventDefault();choose({day:this.elements[0].value})"><input aria-label="日期" required type="date" min="'+cfg.today+'"><button class="primary">选好日期</button></form>':'')+form+'</article>','ask')}
+function card(r,draft=false){return '<b>'+r.day+'　'+r.time+'</b><p>'+r.h+' · '+r.d+'</p><p>请带好　'+r.papers+'</p><p>建议 '+r.leave+' 从春晖小区'+r.ride+'出发</p><p>复诊 / 出发提醒　'+(r.alerts.join(' / ')||'无')+'</p><p>家属　'+(r.msg?(draft?'准备通知 ':'已通知 ')+r.to:'未通知')+' · '+r.care+'</p>'}
+function edit(id){
+ if(id){plan=null;p={...cfg.rows.find(x=>x.id===id)};historyList=[]}
+ show('<article><h1>修改安排</h1><form style="display:block" onsubmit="event.preventDefault();choose(Object.fromEntries(new FormData(this)))">'+Object.keys(names).map(k=>'<label>'+names[k]+(k==='day'?'<input required name="day" type="date" min="'+cfg.today+'" value="'+p.day+'">':'<select name="'+k+'">'+cfg.options[k].map(x=>'<option '+(x===p[k]?'selected':'')+'>'+x+'</option>').join('')+'</select>')+'</label>').join('')+'<button class="primary">重新核对</button></form></article>','edit')}
+async function save(cancel=false){
+ if(locked)return;locked=true
+ let r=await api(cancel?'cancel':'save',{p,plan,confirm:true});locked=false
+ if(!r)return
+ show('<article><strong>办理结果 · 模拟</strong><h1>'+(cancel?'预约已取消':'复诊已安排')+'</h1>'+(cancel?'关联提醒已移除。':card(r))+'<p><button class="primary" onclick="home()">回首页</button></p></article>','done')}
+function cancelVisit(id){
+ p=cfg.rows.find(x=>x.id===id)
+ show('<article><h1>确定取消这次预约？</h1>'+card(p)+'<aside>将移除本次提醒，并将原家属消息标为已取消。</aside><button class="danger" onclick="save(true)">确认取消预约</button></article>','cancel')}
+function list(i){
+ let rows=cfg.rows.filter(r=>i===2?r.msg:!r.cancel&&(!i||r.alerts.length))
+ show('<h1>'+['我的预约','我的提醒','家属收件箱'][i]+'</h1>'+(rows.map(r=>'<article>'+(i===2?r.to+' 收件箱<br>'+r.msg:i?r.day+' · '+r.h+'<p>复诊提醒 '+r.alerts[0]+'　出发提醒 '+r.alerts[1]+'</p>':card(r)+'<nav><button onclick="edit('+r.id+')">修改预约</button><button onclick="cancelVisit('+r.id+')">取消预约</button></nav>')+'</article>').join('')||'<article>当前没有记录。</article>'),'list')}
+home()
+</script></html>
